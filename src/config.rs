@@ -30,6 +30,8 @@ pub struct Config {
     /// Override a CLI backend's command template, e.g. `kilo = "kilocode --auto {task}"`.
     pub commands: HashMap<String, String>,
     pub anaconda: AnacondaCfg,
+    /// Override an account's login command, e.g. `claude = "claude auth login"`.
+    pub logins: HashMap<String, String>,
 }
 
 impl Config {

@@ -2,6 +2,7 @@
 //! swings to the detent of the selected backend, hunts while working, and
 //! locks green when done.
 
+use crate::accounts;
 use crate::agent::{self, Backend, Event, ALL};
 use crate::config::Config;
 use crate::patch::{self, Edit};
@@ -47,6 +48,9 @@ pub struct ServoApp {
     cancel: Arc<AtomicBool>,
     proposal: Option<Vec<Edit>>,
     status: Status,
+    show_accounts: bool,
+    accounts: Vec<(&'static accounts::Spec, accounts::Status)>,
+    last_scan: f64,
 }
 
 impl ServoApp {
@@ -62,6 +66,9 @@ impl ServoApp {
             cancel: Arc::new(AtomicBool::new(false)),
             proposal: None,
             status: Status::Idle,
+            show_accounts: false,
+            accounts: accounts::detect_all(),
+            last_scan: 0.0,
         }
     }
 
@@ -133,6 +140,94 @@ impl ServoApp {
         }
     }
 
+    fn accounts_panel(&mut self, ui: &mut egui::Ui, now: f64) {
+        if now - self.last_scan > 1.0 {
+            self.accounts = accounts::detect_all(); // pick up a login finished in the terminal
+            self.last_scan = now;
+        }
+        ui.label(
+            egui::RichText::new(
+                "Accounts stay in each vendor's own tool. Servo only detects them — it never reads or stores your tokens.",
+            )
+            .size(11.0)
+            .color(STEEL),
+        );
+        ui.add_space(6.0);
+        let mut notes: Vec<String> = Vec::new();
+        let mut pick = None;
+        for (spec, st) in self.accounts.clone() {
+            ui.horizontal(|ui| {
+                let (col, text) = match &st {
+                    accounts::Status::SignedIn(how) => (GREEN, format!("signed in ({how})")),
+                    accounts::Status::SignedOut => (STEEL, "not detected".to_string()),
+                };
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                ui.painter().circle_filled(dot.center(), 4.0, col);
+                ui.label(
+                    egui::RichText::new(spec.name)
+                        .monospace()
+                        .strong()
+                        .color(Color32::WHITE),
+                );
+                ui.label(egui::RichText::new(text).monospace().size(11.0).color(col));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .button("Import")
+                        .on_hover_text("Detect the sign-in you already have")
+                        .clicked()
+                    {
+                        match accounts::detect_all()
+                            .into_iter()
+                            .find(|(s, _)| s.backend == spec.backend)
+                        {
+                            Some((_, accounts::Status::SignedIn(how))) => {
+                                notes.push(format!("ok imported {} ({how})", spec.name));
+                                pick = Some(spec.backend);
+                            }
+                            _ => notes.push(format!(
+                                "!! no {} sign-in found — press Sign in first",
+                                spec.name
+                            )),
+                        }
+                    }
+                    if ui.button("Sign in").clicked() {
+                        match accounts::sign_in(spec, &self.cfg) {
+                            Ok(()) => notes.push(format!(
+                                ">> {}: finish signing in in the terminal that just opened",
+                                spec.name
+                            )),
+                            Err(e) => notes.push(format!("!! {e:#}")),
+                        }
+                    }
+                });
+            });
+        }
+        self.lines.extend(notes);
+        if let (Some(b), false) = (pick, self.running()) {
+            self.backend = b;
+        }
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("Anaconda needs no account: set [anaconda] in the config.")
+                .size(11.0)
+                .color(STEEL),
+        );
+        ui.add_space(6.0);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                for l in self.lines.iter().rev().take(4).rev() {
+                    ui.label(
+                        egui::RichText::new(l)
+                            .monospace()
+                            .size(11.0)
+                            .color(Color32::from_gray(190)),
+                    );
+                }
+            });
+    }
+
     #[allow(deprecated)]
     fn dial(&mut self, ui: &mut egui::Ui, t: f32, dt: f32) {
         let size = egui::vec2(ui.available_width(), 300.0);
@@ -201,6 +296,15 @@ impl ServoApp {
                 egui::FontId::monospace(12.0),
                 col,
             );
+            // account LED: filled = signed in, hollow = not detected
+            if let Some((_, st)) = self.accounts.iter().find(|(s, _)| s.backend == *b) {
+                let at = pos + egui::vec2(0.0, 15.0);
+                if st.signed_in() {
+                    p.circle_filled(at, 3.0, GREEN);
+                } else {
+                    p.circle_stroke(at, 3.0, Stroke::new(1.0, Color32::from_gray(90)));
+                }
+            }
         }
 
         // horn (needle) + hub
@@ -323,6 +427,16 @@ impl eframe::App for ServoApp {
                             .size(18.0)
                             .color(ORANGE),
                     );
+                    if ui
+                        .selectable_label(
+                            self.show_accounts,
+                            egui::RichText::new("ACCOUNTS").monospace().size(12.0),
+                        )
+                        .clicked()
+                    {
+                        self.show_accounts = !self.show_accounts;
+                        self.accounts = accounts::detect_all();
+                    }
                     ui.label(egui::RichText::new("project").monospace().color(STEEL));
                     ui.add_enabled(
                         !self.running(),
@@ -332,6 +446,10 @@ impl eframe::App for ServoApp {
                     );
                 });
                 self.dial(ui, t, dt);
+                if self.show_accounts {
+                    self.accounts_panel(ui, t as f64);
+                    return;
+                }
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .stick_to_bottom(true)

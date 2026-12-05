@@ -18,6 +18,15 @@ The `{task}` is passed as a single argument (no shell). Flags differ between CLI
 **Patch mode** (Anaconda): Servo sends your file tree and small files plus the task, the model replies with whole-file edits, and
 Servo shows the proposed files and writes them only when you press **Apply** (paths outside the project are refused).
 
+## Accounts
+Click **ACCOUNTS** in the header. For Claude, GitHub (Copilot), Kilo Code and OpenCode it shows whether a sign-in is detected, with
+**Sign in** (opens the vendor's login — `claude auth login`, `gh auth login`, `kilo auth login`, `opencode auth login` — in a terminal; override
+under `[logins]`) and **Import** (detects the sign-in you already have and selects that backend). The dial shows a green dot next to a
+backend when its account is detected.
+
+Detection only checks that the vendor's credentials file exists and isn't empty (or that a token env var is set); Servo never reads,
+copies or stores your tokens. On macOS the Claude login lives in the Keychain, so it may show as "not detected" even when signed in.
+
 ## Use
 ```bash
 cargo run --release -- /path/to/project --backend claude
@@ -31,6 +40,9 @@ backend = "claude"
 
 [commands]                      # override any CLI template
 kilo = "kilocode --auto {task}"
+
+[logins]                       # override an account's login command
+claude = "claude auth login"
 
 [anaconda]
 base_url = "http://127.0.0.1:8080/v1"

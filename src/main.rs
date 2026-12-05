@@ -1,3 +1,4 @@
+mod accounts;
 mod agent;
 mod config;
 mod gui;
