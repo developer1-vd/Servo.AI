@@ -1,0 +1,20 @@
+[package]
+name = "servo-ai"
+version = "0.1.0"
+edition = "2021"
+description = "Servo: a servo-styled coding assistant plugin for Nano.AI"
+license = "MIT"
+
+[[bin]]
+name = "servo"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+dirs = "5"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
