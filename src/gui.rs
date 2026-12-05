@@ -219,11 +219,11 @@ impl ServoApp {
         // digital position readout + status LED
         let deg = ((self.needle - START).to_degrees() / 1.5)
             .round()
-            .clamp(0.0, 180.0);
+            .clamp(0.0, 180.0) as i32;
         p.text(
             c + egui::vec2(0.0, 58.0),
             egui::Align2::CENTER_CENTER,
-            format!("POS {deg:03.0}°"),
+            format!("POS {deg:03}°"),
             egui::FontId::monospace(15.0),
             accent,
         );
